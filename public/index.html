@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Match The Model — Portfolio Rebalancer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f0f2f5; color: #1a1a1a; }
+
+  header {
+    background: #1a1a2e; color: #fff; padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px;
+  }
+  header h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+
+  .client-switcher {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .client-switcher label { font-size: 12px; color: #aaa; }
+  .client-switcher select {
+    background: #2d2d50; color: #fff; border: 1px solid #4a4a70;
+    padding: 6px 12px; border-radius: 6px; font-size: 14px; cursor: pointer;
+  }
+
+  nav {
+    background: #fff; border-bottom: 1px solid #e0e0e0;
+    display: flex; padding: 0 32px;
+  }
+  nav button {
+    background: none; border: none; padding: 14px 20px; font-size: 14px;
+    cursor: pointer; color: #666; border-bottom: 3px solid transparent;
+    transition: all 0.2s;
+  }
+  nav button.active { color: #1a1a2e; border-bottom-color: #1a1a2e; font-weight: 600; }
+  nav button:hover { color: #1a1a2e; }
+
+  .screen { display: none; padding: 28px 32px; max-width: 1100px; margin: 0 auto; }
+  .screen.active { display: block; }
+
+  .card {
+    background: #fff; border-radius: 12px; padding: 24px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07); margin-bottom: 20px;
+  }
+  .card h2 { font-size: 15px; font-weight: 700; margin-bottom: 18px; color: #1a1a2e; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    text-align: left; padding: 9px 12px; border-bottom: 2px solid #f0f0f0;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
+    color: #999; font-weight: 700;
+  }
+  td { padding: 12px; border-bottom: 1px solid #f5f5f5; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: #fafbff; }
+
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.3px;
+  }
+  .badge.BUY    { background: #e6f4ea; color: #1a6e2e; }
+  .badge.SELL   { background: #fdecea; color: #b71c1c; }
+  .badge.HOLD   { background: #f0f0f0; color: #777; }
+  .badge.REVIEW { background: #fff3e0; color: #bf360c; }
+
+  .drift-pos { color: #1a6e2e; font-weight: 600; }
+  .drift-neg { color: #b71c1c; font-weight: 600; }
+  .drift-zero { color: #999; }
+
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+  }
+  @media (max-width: 700px) { .summary-grid { grid-template-columns: repeat(2,1fr); } }
+
+  .summary-box {
+    border: 1px solid #eaeef8; border-radius: 10px;
+    padding: 18px 16px; text-align: center; background: #f8faff;
+  }
+  .summary-box .lbl { font-size: 11px; color: #999; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .summary-box .val { font-size: 20px; font-weight: 800; color: #1a1a2e; }
+  .summary-box.buy .val  { color: #1a6e2e; }
+  .summary-box.sell .val { color: #b71c1c; }
+  .summary-box.cash .val { color: #bf360c; }
+
+  .btn {
+    padding: 9px 22px; border-radius: 7px; border: none; cursor: pointer;
+    font-size: 13px; font-weight: 700; transition: all 0.15s; letter-spacing: 0.2px;
+  }
+  .btn-primary { background: #1a1a2e; color: #fff; }
+  .btn-primary:hover { background: #2d2d50; }
+  .btn-success { background: #1a6e2e; color: #fff; }
+  .btn-success:hover { background: #145724; }
+  .btn-sm { padding: 5px 12px; font-size: 12px; border-radius: 5px; }
+  .btn-outline { background: #fff; color: #1a1a2e; border: 1.5px solid #ddd; }
+  .btn-outline:hover { border-color: #1a1a2e; }
+  .btn-ghost { background: #f5f5f5; color: #555; border: none; }
+  .btn-ghost:hover { background: #eee; }
+
+  .review-row td { background: #fffde7 !important; }
+  .review-row:hover td { background: #fff8d6 !important; }
+
+  /* History */
+  .history-session {
+    border: 1px solid #e8e8e8; border-radius: 10px; margin-bottom: 12px; overflow: hidden;
+  }
+  .history-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; background: #fafafa; cursor: pointer; user-select: none;
+  }
+  .history-header:hover { background: #f2f2f2; }
+  .history-body { padding: 16px 18px; display: none; border-top: 1px solid #f0f0f0; }
+  .history-body.open { display: block; }
+  .chevron { transition: transform 0.2s; display: inline-block; }
+  .chevron.open { transform: rotate(180deg); }
+
+  .status-badge { padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+  .status-PENDING   { background: #fff3e0; color: #bf360c; }
+  .status-APPLIED   { background: #e6f4ea; color: #1a6e2e; }
+  .status-DISMISSED { background: #f0f0f0; color: #888; }
+
+  /* Edit plan */
+  .edit-grid { display: grid; gap: 10px; }
+  .edit-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px; background: #f8f8f8; border-radius: 8px;
+    border: 1px solid #efefef;
+  }
+  .edit-row .fund-label { flex: 1; font-size: 14px; }
+  .edit-row input {
+    width: 76px; padding: 8px 10px; border: 1.5px solid #ddd;
+    border-radius: 6px; font-size: 14px; text-align: right; font-weight: 600;
+  }
+  .edit-row input:focus { outline: none; border-color: #1a1a2e; }
+  .edit-row .pct-sym { font-size: 14px; color: #999; min-width: 12px; }
+
+  #pct-total-bar {
+    margin-top: 14px; padding: 11px 16px; border-radius: 8px; font-size: 14px; font-weight: 600;
+  }
+  .total-ok  { background: #e6f4ea; color: #1a6e2e; }
+  .total-err { background: #fdecea; color: #b71c1c; }
+
+  .tag-equity { background: #e8f0fe; color: #1a56c4; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+  .tag-debt   { background: #fce4ec; color: #ad1457; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+  .tag-gold   { background: #fff8e1; color: #f57f17; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+
+  .loading { color: #aaa; font-size: 14px; padding: 24px; }
+  .empty   { color: #bbb; font-size: 14px; text-align: center; padding: 48px 24px; }
+  .review-alert {
+    background: #fff3e0; border: 1px solid #ffe0b2; border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 16px; font-size: 13px; color: #bf360c;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 Portfolio Rebalancer</h1>
+  <div class="client-switcher">
+    <label>CLIENT</label>
+    <select id="client-select" onchange="switchClient(this.value)">
+      <option value="">Loading...</option>
+    </select>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="showScreen(0)">📊 Rebalancing</button>
+  <button onclick="showScreen(1)">💼 Holdings</button>
+  <button onclick="showScreen(2)">📋 History</button>
+  <button onclick="showScreen(3)">⚙️ Edit Plan</button>
+  <button onclick="showScreen(4)">👥 Clients</button>
+</nav>
+
+<!-- SCREEN 1: Rebalancing -->
+<div class="screen active" id="s0">
+  <div class="card">
+    <h2>Portfolio Summary</h2>
+    <div class="summary-grid" id="summary-grid">
+      <div class="loading">Loading...</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Rebalancing Recommendations</h2>
+    <div id="review-alert" style="display:none" class="review-alert"></div>
+    <table id="rebalance-table">
+      <thead>
+        <tr>
+          <th>Fund</th>
+          <th>Asset Class</th>
+          <th>Current Value</th>
+          <th>Current %</th>
+          <th>Target %</th>
+          <th>Drift</th>
+          <th>Action</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="8" class="loading">Loading...</td></tr></tbody>
+    </table>
+    <div style="margin-top:20px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+      <button class="btn btn-outline" onclick="loadRebalance()">🔄 Recalculate</button>
+      <button class="btn btn-success" onclick="saveRebalance()">💾 Save Recommendation</button>
+    </div>
+  </div>
+</div>
+
+<!-- SCREEN 2: Holdings -->
+<div class="screen" id="s1">
+  <div class="card">
+    <h2>Current Holdings</h2>
+    <table id="holdings-table">
+      <thead>
+        <tr>
+          <th>Fund ID</th>
+          <th>Fund Name</th>
+          <th>Current Value</th>
+          <th>% of Portfolio</th>
+          <th>In Plan?</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="5" class="loading">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- SCREEN 3: History -->
+<div class="screen" id="s2">
+  <div class="card">
+    <h2>Rebalancing History</h2>
+    <div id="history-list"><div class="loading">Loading...</div></div>
+  </div>
+</div>
+
+<!-- SCREEN 4: Edit Plan -->
+<div class="screen" id="s3">
+  <div class="card">
+    <h2>Edit Model Portfolio — Wealth Builder 2025</h2>
+    <p style="font-size:13px;color:#888;margin-bottom:16px;">
+      Adjust target allocations below. All 5 percentages must add up to exactly 100%.
+    </p>
+    <div class="edit-grid" id="edit-grid">
+      <div class="loading">Loading...</div>
+    </div>
+    <div id="pct-total-bar" style="display:none"></div>
+    <div style="margin-top:18px; display:flex; gap:10px;">
+      <button class="btn btn-primary" onclick="savePlan()">💾 Save &amp; Recalculate</button>
+      <button class="btn btn-ghost" onclick="resetPlan()">↩ Reset to Original</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="s4">
+  <div class="card">
+    <h2>All Clients</h2>
+    <table id="clients-table">
+      <thead>
+        <tr>
+          <th>Client ID</th>
+          <th>Name</th>
+          <th>Phone</th>
+          <th>Email</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="4" class="loading">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────
+let currentClientId = 'C001';
+let rebalanceData   = null;
+let modelFunds      = [];
+let originalPcts    = {};
+
+// ─── Navigation ───────────────────────────────────────────────────
+const screens = document.querySelectorAll('.screen');
+const navBtns = document.querySelectorAll('nav button');
+
+function showScreen(i) {
+  screens.forEach((s, j) => s.classList.toggle('active', i === j));
+  navBtns.forEach((b, j) => b.classList.toggle('active', i === j));
+  if (i === 0) loadRebalance();
+  if (i === 1) loadHoldings();
+  if (i === 2) loadHistory();
+  if (i === 3) loadEditPlan();
+  if (i === 4) loadClientsScreen();
+}
+
+// ─── Client Switcher ──────────────────────────────────────────────
+async function initClients() {
+  const res     = await fetch('/api/clients');
+  const clients = await res.json();
+  const sel     = document.getElementById('client-select');
+
+  sel.innerHTML = clients.map(c =>
+    `<option value="${c.client_id}">${c.client_name}</option>`
+  ).join('');
+
+  currentClientId = clients[0].client_id;
+  loadRebalance();
+}
+
+function switchClient(id) {
+  currentClientId = id;
+  loadRebalance();
+}
+async function loadClientsScreen() {
+  const res = await fetch('/api/clients');
+  const clients = await res.json();
+  const tbody = document.querySelector('#clients-table tbody');
+
+  if (!clients.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No clients found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = clients.map(c => `
+    <tr>
+      <td style="font-family:monospace;">${c.client_id}</td>
+      <td style="font-weight:700;">${c.client_name}</td>
+      <td>${c.phone || '—'}</td>
+      <td>${c.email || '—'}</td>
+    </tr>
+  `).join('');
+}
+// ─── Helpers ──────────────────────────────────────────────────────
+const fmt = v => '₹' + Number(v).toLocaleString('en-IN');
+
+function assetTag(cls) {
+  if (!cls) return '—';
+  const map = { EQUITY: 'tag-equity', DEBT: 'tag-debt', GOLD: 'tag-gold' };
+  return `<span class="${map[cls] || ''}">${cls}</span>`;
+}
+
+// ─── Screen 1: Rebalance ──────────────────────────────────────────
+async function loadRebalance() {
+  document.querySelector('#rebalance-table tbody').innerHTML =
+    '<tr><td colspan="8" class="loading">Calculating...</td></tr>';
+  document.getElementById('summary-grid').innerHTML =
+    '<div class="loading">Loading...</div>';
+
+  const res = await fetch(`/api/rebalance/${currentClientId}`);
+  rebalanceData = await res.json();
+  const { totalValue, results, totalBuy, totalSell, netCash } = rebalanceData;
+
+  // Summary
+  document.getElementById('summary-grid').innerHTML = `
+    <div class="summary-box">
+      <div class="lbl">Total Portfolio Value</div>
+      <div class="val">${fmt(totalValue)}</div>
+    </div>
+    <div class="summary-box buy">
+      <div class="lbl">Total to BUY</div>
+      <div class="val">${fmt(totalBuy)}</div>
+    </div>
+    <div class="summary-box sell">
+      <div class="lbl">Total to SELL</div>
+      <div class="val">${fmt(totalSell)}</div>
+    </div>
+    <div class="summary-box cash">
+      <div class="lbl">Fresh Money Needed</div>
+      <div class="val">${fmt(netCash > 0 ? netCash : 0)}</div>
+    </div>`;
+
+  // Review alert for non-plan funds
+  const reviewFunds = results.filter(r => r.action === 'REVIEW');
+  const alertEl = document.getElementById('review-alert');
+  if (reviewFunds.length) {
+    alertEl.style.display = 'block';
+    alertEl.innerHTML = `⚠️ <strong>${reviewFunds.length} fund(s) not in the model plan:</strong> ` +
+      reviewFunds.map(r => `${r.fund_name} (${fmt(r.current_value)})`).join(', ') +
+      ` — flagged for advisor review.`;
+  } else {
+    alertEl.style.display = 'none';
+  }
+
+  // Table rows
+  const tbody = document.querySelector('#rebalance-table tbody');
+  tbody.innerHTML = results.map(r => {
+    const isReview = r.action === 'REVIEW';
+    const driftStr = r.drift == null ? '—'
+      : (r.drift > 0 ? '+' : '') + r.drift + '%';
+    const driftCls = r.drift > 0.05 ? 'drift-pos'
+      : r.drift < -0.05 ? 'drift-neg' : 'drift-zero';
+
+    return `<tr class="${isReview ? 'review-row' : ''}">
+      <td>
+        <div style="font-weight:600;font-size:14px">${r.fund_name}</div>
+        <div style="color:#bbb;font-size:11px;margin-top:2px">${r.fund_id}</div>
+      </td>
+      <td>${assetTag(r.asset_class)}</td>
+      <td style="font-weight:600">${fmt(r.current_value)}</td>
+      <td>${r.current_pct}%</td>
+      <td>${r.target_pct != null
+          ? r.target_pct + '%'
+          : '<span style="color:#bf360c;font-size:12px">Not in plan</span>'}</td>
+      <td class="${driftCls}">${driftStr}</td>
+      <td><span class="badge ${r.action}">${r.action}</span></td>
+      <td style="font-weight:700">${isReview
+          ? fmt(r.current_value) + ' <span style="color:#bbb;font-weight:400;font-size:12px">(review)</span>'
+          : fmt(r.amount)}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function saveRebalance() {
+  if (!rebalanceData) return alert('Please wait for data to load');
+  const res = await fetch('/api/save-rebalance', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: currentClientId, ...rebalanceData })
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    console.error('Save failed', res.status, text);
+    return alert(`Save failed: ${res.status} ${res.statusText}. Check server logs.`);
+  }
+
+  let data;
+  try {
+    data = await res.json();
+  } catch (err) {
+    console.error('Invalid JSON response from save-rebalance', err);
+    return alert('Save failed: invalid JSON response from server.');
+  }
+
+  if (data.success) {
+    alert(`✅ Recommendation saved! Session #${data.sessionId}`);
+  } else {
+    alert('Save failed: ' + (data.error || 'Unknown error'));
+  }
+}
+
+// ─── Screen 2: Holdings ───────────────────────────────────────────
+async function loadHoldings() {
+  const [holdRes, modelRes] = await Promise.all([
+    fetch(`/api/holdings/${currentClientId}`),
+    fetch('/api/model-funds')
+  ]);
+  const holdings = await holdRes.json();
+  const mf       = await modelRes.json();
+  const planIds  = new Set(mf.map(f => f.fund_id));
+  const total    = holdings.reduce((s, h) => s + h.current_value, 0);
+
+  const tbody = document.querySelector('#holdings-table tbody');
+  const rows  = holdings.map(h => `
+    <tr>
+      <td style="font-family:monospace;font-size:13px;color:#888">${h.fund_id}</td>
+      <td style="font-weight:600">${h.fund_name}</td>
+      <td style="font-weight:700">${fmt(h.current_value)}</td>
+      <td>${total > 0 ? ((h.current_value / total) * 100).toFixed(1) + '%' : '—'}</td>
+      <td>${planIds.has(h.fund_id)
+          ? '<span style="color:#1a6e2e;font-weight:600">✓ In plan</span>'
+          : '<span style="color:#bf360c;font-weight:600">⚠ Not in plan</span>'}</td>
+    </tr>`).join('');
+
+  const totalRow = `
+    <tr style="background:#f8f8f8;">
+      <td colspan="2" style="font-weight:700;padding:14px 12px">Total Portfolio</td>
+      <td style="font-weight:800;font-size:15px">${fmt(total)}</td>
+      <td style="font-weight:700">100%</td>
+      <td></td>
+    </tr>`;
+
+  tbody.innerHTML = rows + totalRow;
+}
+
+// ─── Screen 3: History ────────────────────────────────────────────
+async function loadHistory() {
+  const res  = await fetch(`/api/history/${currentClientId}`);
+  const data = await res.json();
+  const el   = document.getElementById('history-list');
+
+  if (!data.length) {
+    el.innerHTML = '<div class="empty">No history yet.<br>Save a recommendation on the Rebalancing screen.</div>';
+    return;
+  }
+
+  el.innerHTML = data.map(s => `
+    <div class="history-session">
+      <div class="history-header" onclick="toggleHistory(${s.session_id})">
+        <div>
+          <span style="font-weight:700">${new Date(s.created_at).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'})}</span>
+          <span style="margin-left:14px;color:#999;font-size:13px">Portfolio: ${fmt(s.portfolio_value)}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="status-badge status-${s.status}">${s.status}</span>
+          ${s.status === 'PENDING' ? `
+            <button class="btn btn-sm btn-outline"
+              onclick="event.stopPropagation();updateStatus(${s.session_id},'APPLIED')">✓ Applied</button>
+            <button class="btn btn-sm btn-ghost"
+              onclick="event.stopPropagation();updateStatus(${s.session_id},'DISMISSED')">✕ Dismiss</button>
+          ` : ''}
+          <span class="chevron" id="chev-${s.session_id}">▼</span>
+        </div>
+      </div>
+      <div class="history-body" id="hb-${s.session_id}">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">
+          <div style="padding:12px;background:#f8faff;border-radius:8px">
+            <div style="font-size:11px;color:#999;margin-bottom:4px">TOTAL TO BUY</div>
+            <div style="font-weight:800;color:#1a6e2e;font-size:16px">${fmt(s.total_to_buy)}</div>
+          </div>
+          <div style="padding:12px;background:#fff8f8;border-radius:8px">
+            <div style="font-size:11px;color:#999;margin-bottom:4px">TOTAL TO SELL</div>
+            <div style="font-weight:800;color:#b71c1c;font-size:16px">${fmt(s.total_to_sell)}</div>
+          </div>
+          <div style="padding:12px;background:#fff8f0;border-radius:8px">
+            <div style="font-size:11px;color:#999;margin-bottom:4px">NET CASH NEEDED</div>
+            <div style="font-weight:800;color:#bf360c;font-size:16px">${fmt(s.net_cash_needed)}</div>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Fund</th><th>Action</th><th>Amount</th><th>Current %</th><th>Target %</th></tr>
+          </thead>
+          <tbody>
+            ${s.items.map(i => `
+              <tr class="${i.is_model_fund === 0 ? 'review-row' : ''}">
+                <td>${i.fund_name}</td>
+                <td><span class="badge ${i.action}">${i.action}</span></td>
+                <td style="font-weight:600">${fmt(i.amount)}</td>
+                <td>${i.current_pct != null ? i.current_pct + '%' : '—'}</td>
+                <td>${i.target_pct != null ? i.target_pct + '%' : '—'}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`).join('');
+}
+
+function toggleHistory(id) {
+  const body  = document.getElementById('hb-' + id);
+  const chev  = document.getElementById('chev-' + id);
+  const open  = body.classList.toggle('open');
+  chev.classList.toggle('open', open);
+}
+
+async function updateStatus(sessionId, status) {
+  await fetch(`/api/history/${sessionId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status })
+  });
+  loadHistory();
+}
+
+// ─── Screen 4: Edit Plan ──────────────────────────────────────────
+async function loadEditPlan() {
+  const res = await fetch('/api/model-funds');
+  modelFunds = await res.json();
+
+  // Save originals for reset
+  modelFunds.forEach(f => { originalPcts[f.fund_id] = f.allocation_pct; });
+
+  renderEditGrid();
+}
+
+function renderEditGrid() {
+  const grid = document.getElementById('edit-grid');
+  grid.innerHTML = modelFunds.map(f => `
+    <div class="edit-row">
+      <div class="fund-label">
+        <div style="font-weight:700;font-size:14px">${f.fund_name}</div>
+        <div style="font-size:12px;color:#aaa;margin-top:2px">${f.fund_id} &nbsp;·&nbsp; ${assetTag(f.asset_class)}</div>
+      </div>
+      <input
+        type="number" min="0" max="100" step="0.1"
+        id="pct-${f.fund_id}"
+        value="${f.allocation_pct}"
+        oninput="updateTotal()">
+      <span class="pct-sym">%</span>
+    </div>`).join('');
+  updateTotal();
+}
+
+function updateTotal() {
+  if (!modelFunds.length) return;
+  const total = modelFunds.reduce((s, f) => {
+    return s + (parseFloat(document.getElementById('pct-' + f.fund_id)?.value) || 0);
+  }, 0);
+  const bar = document.getElementById('pct-total-bar');
+  bar.style.display = 'block';
+  const ok = Math.abs(total - 100) < 0.01;
+  bar.className = ok ? 'total-ok' : 'total-err';
+  bar.textContent = `Total: ${total.toFixed(1)}%  ${ok ? '✓ Ready to save' : '✗ Must equal exactly 100%'}`;
+}
+
+async function savePlan() {
+  const funds = modelFunds.map(f => ({
+    fund_id:        f.fund_id,
+    allocation_pct: parseFloat(document.getElementById('pct-' + f.fund_id).value) || 0
+  }));
+  const total = funds.reduce((s, f) => s + f.allocation_pct, 0);
+  if (Math.abs(total - 100) > 0.01) {
+    alert('Cannot save — allocations must add up to 100%.\nCurrent total: ' + total.toFixed(1) + '%');
+    return;
+  }
+  const res = await fetch('/api/model-funds', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ funds })
+  });
+  const data = await res.json();
+  if (data.success) {
+    // Update originals
+    funds.forEach(f => { originalPcts[f.fund_id] = f.allocation_pct; });
+    alert('✅ Plan saved! Switching to Rebalancing screen...');
+    showScreen(0);
+  } else {
+    alert('Error: ' + data.error);
+  }
+}
+
+function resetPlan() {
+  modelFunds.forEach(f => {
+    const el = document.getElementById('pct-' + f.fund_id);
+    if (el) el.value = originalPcts[f.fund_id];
+  });
+  updateTotal();
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────
+initClients();
+</script>
+</body>
+</html>
